@@ -160,7 +160,7 @@ function render(){
   updateChrome();
   if (view === 'completed') { renderCompleted(); return; }
   var important = [];
-  state.forEach(function(s){ s.items.forEach(function(i){ if (isPriority(i)) important.push({i:i, s:s}); }); });
+  state.forEach(function(s){ if (s.deleted) return; s.items.forEach(function(i){ if (isPriority(i)) important.push({i:i, s:s}); }); });
   important.sort(function(a, b){
     var x = a.i.due || '9999', y = b.i.due || '9999';
     return x < y ? -1 : x > y ? 1 : 0;
@@ -170,7 +170,7 @@ function render(){
     html += '<section class="sec important"><div class="sec-head"><h2>Important</h2><span class="count">'+important.length+'</span></div><ul>'
       + important.map(function(p){ return rowHtml(p.i, p.s, true); }).join('') + '</ul></section>';
   }
-  html += state.map(function(s){
+  html += state.filter(function(s){ return !s.deleted; }).map(function(s){
     var done = s.items.filter(function(i){ return i.done; }).length;
     var head = (editing && editing.k === 's' && editing.id === s.id)
       ? '<input type="text" class="edit-s" data-id="'+s.id+'" value="'+esc(s.title)+'" aria-label="Heading">'
@@ -265,14 +265,20 @@ var app = document.getElementById('app');
 app.addEventListener('click', function(e){
   var b = e.target.closest('[data-a]'); if (!b) return;
   var a = b.dataset.a, id = b.dataset.id, f;
-  if (a === 'tog') { f = findItem(id); if (f) { undoSnap = snapshot(); f.item.done = b.checked; f.item.doneAt = b.checked ? new Date().toISOString() : ''; changed(); if (b.checked) toast('Moved to Completed', true); } }
+  if (a === 'tog') { f = findItem(id); if (f) { undoSnap = snapshot(); f.item.done = b.checked; f.item.doneAt = b.checked ? new Date().toISOString() : ''; var revived = !b.checked && f.sec.deleted; if (revived) f.sec.deleted = false; changed(); if (b.checked) toast('Moved to Completed', true); else if (revived) toast('Heading “' + f.sec.title + '” restored', true); } }
   else if (a === 'flag') { f = findItem(id); if (f) { f.item.flag = !f.item.flag; changed(); } }
   else if (a === 'ren-i') { editing = {k:'i', id:id}; render(); }
   else if (a === 'ren-s') { editing = {k:'s', id:id}; render(); }
   else if (a === 'save-i') { saveItem(b.closest('.editrow')); }
   else if (a === 'cancel') { editing = null; render(); }
-  else if (a === 'del-i') { undoSnap = snapshot(); f = findItem(id); if (f) { f.sec.items.splice(f.idx, 1); changed(); toast('Task deleted', true); } }
-  else if (a === 'del-s') { undoSnap = snapshot(); state = state.filter(function(s){ return s.id !== id; }); changed(); toast('Heading deleted', true); }
+  else if (a === 'del-i') { undoSnap = snapshot(); f = findItem(id); if (f) { f.sec.items.splice(f.idx, 1); if (f.sec.deleted && !f.sec.items.length) state = state.filter(function(s){ return s !== f.sec; }); changed(); toast('Task deleted', true); } }
+  else if (a === 'del-s') {
+    undoSnap = snapshot();
+    var sec = state.filter(function(s){ return s.id === id; })[0], kept = sec ? sec.items.filter(function(i){ return i.done; }) : [];
+    if (sec && kept.length) { sec.items = kept; sec.deleted = true; }   // keep completed tasks, hide the heading
+    else state = state.filter(function(s){ return s.id !== id; });
+    changed(); toast(kept.length ? 'Heading deleted, completed tasks kept' : 'Heading deleted', true);
+  }
   else if (a === 'add-i') { addItem(b.closest('.add')); }
 });
 app.addEventListener('keydown', function(e){
