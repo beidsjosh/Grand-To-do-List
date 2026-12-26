@@ -66,7 +66,8 @@ http.createServer((req, res) => {
       if (!incoming || !Array.isArray(incoming.sections)) return send(res, 400, { error: 'bad data' });
       const current = readData();
       if (incoming.rev !== current.rev) return send(res, 409, current);   // changed elsewhere
-      const next = { rev: current.rev + 1, sections: incoming.sections };
+      const buy = Array.isArray(incoming.buy) ? incoming.buy : (current.buy || []);
+      const next = { rev: current.rev + 1, sections: incoming.sections, buy };
       writeData(next);
       send(res, 200, { rev: next.rev });
     });

@@ -53,9 +53,24 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .btn{height:44px;font:inherit;background:var(--accent);color:var(--accent-text);border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
 .btn.ghost{background:none;color:var(--muted);border:1px solid var(--line)}
 .newsec{margin-top:8px}
-.tabs{display:flex;gap:8px;margin:0 0 16px}
-.tab{font:inherit;background:var(--card);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 16px;cursor:pointer}
-.tab.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.top{display:flex;align-items:center;gap:12px;margin:8px 0 18px}
+.top h1{margin:0}
+#burger{flex:none;width:44px;height:44px;font-size:1.4rem;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;cursor:pointer}
+#shade{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:8}
+#menu{position:fixed;top:0;bottom:0;left:0;width:min(260px,80vw);z-index:9;background:var(--card);border-right:1px solid var(--line);padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
+#menu[hidden],#shade[hidden]{display:none}
+.tab{font:inherit;text-align:left;background:none;color:var(--text);border:0;border-radius:10px;padding:12px;cursor:pointer}
+.tab.on{background:var(--accent);color:var(--accent-text)}
+.ver{margin-top:auto;padding:0 12px;color:var(--muted);font-size:.8rem}
+.total{background:var(--card);border:2px solid var(--accent);border-radius:14px;padding:14px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.total strong{font-size:1.6rem}
+.name{flex:1;min-width:0;padding:8px 0;overflow-wrap:anywhere}
+.name a{color:var(--accent)}
+.price{white-space:nowrap;font-variant-numeric:tabular-nums}
+.fields{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0;width:100%}
+.fields input.f-name{flex:1 1 140px}
+.fields input.f-price{flex:0 1 110px}
+.fields input.f-url{flex:1 1 100%}
 .empty{color:var(--muted);text-align:center;padding:24px 0}
 .foot{color:var(--muted);font-size:.8rem;text-align:center;margin-top:18px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);padding:10px 14px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:5}
@@ -64,10 +79,12 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 </head>
 <body>
 <main>
-  <h1>Josh’s Grand Todo List</h1>
-  <nav class="tabs"><button class="tab" data-view="active">To do</button><button class="tab" data-view="completed">Completed <span id="ccount"></span></button></nav>
+  <header class="top"><button id="burger" aria-label="Open menu" aria-controls="menu" aria-expanded="false">☰</button><h1>Josh’s Grand Todo List</h1></header>
+  <div id="shade" hidden></div>
+  <nav id="menu" aria-label="Menu" hidden><button class="tab" data-view="active">To do</button><button class="tab" data-view="completed">Completed <span id="ccount"></span></button><button class="tab" data-view="buy">Buy list</button><div class="ver">Version 1.1</div></nav>
   <div id="app"></div>
   <div class="add newsec" id="newsecbox"><input type="text" id="newsec" placeholder="New heading (e.g. Garden)" aria-label="New heading"><button class="btn" id="addsec">Add heading</button></div>
+  <div class="add newsec" id="newcatbox"><input type="text" id="newcat" placeholder="New category (e.g. Tech)" aria-label="New category"><button class="btn" id="addcat">Add category</button></div>
   <div class="foot" id="status"></div>
 </main>
 <div id="toast"><span id="toastmsg"></span><button id="undo">Undo</button></div>
@@ -79,7 +96,7 @@ var DEFAULTS = [
   {title:'Server', items:['Weekly reboots','Weekly update checks','Pi-hole and Uptime Kuma','Reverse Proxy out to web (no more tailscale)','Request platform']},
   {title:'Other To-dos', items:['Fix Apple TV connection']}
 ];
-var state = [], rev = 0, view = (location.hash === '#completed' ? 'completed' : 'active'), editing = null, undoSnap = null, toastTimer = null;
+var buy = [], state = [], rev = 0, view = (location.hash === '#completed' ? 'completed' : location.hash === '#buy' ? 'buy' : 'active'), editing = null, undoSnap = null, toastTimer = null;
 var saving = false, pending = false, saveTimer = null, loaded = false;
 
 function uid(){ return Math.random().toString(36).slice(2, 10); }
@@ -155,9 +172,12 @@ function updateChrome(){
   document.getElementById('ccount').textContent = n ? '(' + n + ')' : '';
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function(t){ t.classList.toggle('on', t.dataset.view === view); });
   document.getElementById('newsecbox').style.display = view === 'active' ? '' : 'none';
+  document.getElementById('newcatbox').style.display = view === 'buy' ? '' : 'none';
+  document.querySelector('h1').textContent = {active:'Josh’s Grand Todo List', completed:'Josh’s Grand Completed List', buy:'Josh’s Grand Buy List'}[view];
 }
 function render(){
   updateChrome();
+  if (view === 'buy') { renderBuy(); return; }
   if (view === 'completed') { renderCompleted(); return; }
   var important = [];
   state.forEach(function(s){ if (s.deleted) return; s.items.forEach(function(i){ if (isPriority(i)) important.push({i:i, s:s}); }); });
@@ -193,7 +213,7 @@ function findItem(id){
     if (state[a].items[b].id === id) return {sec:state[a], idx:b, item:state[a].items[b]};
   return null;
 }
-function snapshot(){ return JSON.stringify(state); }
+function snapshot(){ return JSON.stringify({sections:state, buy:buy}); }
 function changed(){
   render();
   clearTimeout(saveTimer);
@@ -208,18 +228,18 @@ function toast(msg, undoable){
   toastTimer = setTimeout(function(){ t.style.display = 'none'; undoSnap = null; }, 6000);
 }
 document.getElementById('undo').onclick = function(){
-  if (undoSnap) { state = JSON.parse(undoSnap); undoSnap = null; changed(); }
+  if (undoSnap) { var u = JSON.parse(undoSnap); state = u.sections; buy = u.buy; undoSnap = null; changed(); }
   document.getElementById('toast').style.display = 'none';
 };
 
 /* ---- server sync ---- */
 function applyRemote(d){
-  state = d.sections || state; rev = d.rev || 0; render();
+  state = d.sections || state; buy = d.buy || []; rev = d.rev || 0; render();
 }
 function save(){
   if (saving) { pending = true; return; }
   saving = true;
-  fetch('/api/data', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({rev:rev, sections:state})})
+  fetch('/api/data', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({rev:rev, sections:state, buy:buy})})
     .then(function(r){
       if (r.status === 409) {
         pending = false;
@@ -261,7 +281,93 @@ function addItem(box){
   changed();
   var again = document.querySelector('.add[data-sid="'+box.dataset.sid+'"] .newitem'); if (again) again.focus();
 }
+/* ---- buy list ---- */
+function money(c){ return '$' + (c/100).toLocaleString('en-AU', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function sum(items){ return items.reduce(function(t,p){ return t + p.cents; }, 0); }
+function fields(cid, p){
+  function input(cls, label, val, mode){
+    return '<input type="text" class="'+cls+'" data-d="'+cid+(p ? p.id : '')+cls+'" placeholder="'+label+'" aria-label="'+label+'" inputmode="'+mode+'" value="'+esc(val)+'">';
+  }
+  return input('f-name','Item name', p ? p.name : '', 'text') + input('f-price','Price', p ? (p.cents/100).toFixed(2) : '', 'decimal') + input('f-url','Link (optional)', p ? p.url : '', 'url');
+}
+function renderBuy(){
+  var box = document.getElementById('app'), drafts = {}, total = 0;
+  box.querySelectorAll('[data-d]').forEach(function(el){ drafts[el.dataset.d] = el.value; });
+  var html = buy.map(function(c){
+    total += sum(c.items);
+    var head = (editing && editing.k === 'c' && editing.id === c.id)
+      ? '<div class="fields"><input type="text" class="f-name e-cat" value="'+esc(c.title)+'" aria-label="Category"><button class="btn" data-a="save-c">Save</button></div>'
+      : '<h2>'+esc(c.title)+'</h2><span class="count price">'+money(sum(c.items))+'</span>'
+        + '<button class="ico" data-a="ren-c" data-id="'+c.id+'" aria-label="Rename category">✎</button>'
+        + '<button class="ico del" data-a="del-c" data-id="'+c.id+'" aria-label="Delete category">✕</button>';
+    var rows = c.items.map(function(p){
+      if (editing && editing.k === 'p' && editing.id === p.id)
+        return '<li><div class="fields">'+fields(c.id, p)+'<button class="btn" data-a="save-p" data-id="'+p.id+'">Save</button><button class="btn ghost" data-a="cancel">Cancel</button></div></li>';
+      var name = p.url ? '<a href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer">'+esc(p.name)+' ↗</a>' : esc(p.name);
+      return '<li><span class="name">'+name+'</span><span class="price">'+money(p.cents)+'</span>'
+        + '<button class="ico" data-a="ren-p" data-id="'+p.id+'" aria-label="Edit item">✎</button>'
+        + '<button class="ico del" data-a="del-p" data-id="'+p.id+'" aria-label="Delete item">✕</button></li>';
+    }).join('');
+    return '<section class="sec" data-cid="'+c.id+'"><div class="sec-head">'+head+'</div><ul>'+rows+'</ul>'
+      + '<div class="fields">'+fields(c.id)+'<button class="btn" data-a="add-p">Add item</button></div></section>';
+  }).join('');
+  box.innerHTML = '<div class="total"><span>Total price</span><strong>'+money(total)+'</strong></div>' + html;
+  box.querySelectorAll('[data-d]').forEach(function(el){ if (el.dataset.d in drafts) el.value = drafts[el.dataset.d]; });
+}
+function readFields(wrap){
+  var name = wrap.querySelector('.f-name').value.trim();
+  var raw = wrap.querySelector('.f-price').value.replace(/[$,\s]/g,'');
+  var url = wrap.querySelector('.f-url').value.trim();
+  if (!name) { toast('Give the item a name', false); return null; }
+  if (raw && !/^(\d+(\.\d*)?|\.\d+)$/.test(raw)) { toast('Price needs to be a number', false); return null; }
+  if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+  return {name:name, cents:Math.round(Number(raw || 0)*100), url:url};
+}
 var app = document.getElementById('app');
+app.addEventListener('click', function(e){
+  var b = e.target.closest('[data-a]'), sec = b && b.closest('[data-cid]'); if (!sec) return;
+  var a = b.dataset.a, id = b.dataset.id;
+  var c = buy.filter(function(x){ return x.id === sec.dataset.cid; })[0]; if (!c) return;
+  e.stopImmediatePropagation();
+  if (a === 'ren-c') { editing = {k:'c', id:id}; render(); app.querySelector('.e-cat').focus(); }
+  else if (a === 'ren-p') { editing = {k:'p', id:id}; render(); }
+  else if (a === 'cancel') { editing = null; render(); }
+  else if (a === 'save-c') { var t = sec.querySelector('.e-cat').value.trim(); editing = null; if (t) c.title = t; changed(); }
+  else if (a === 'save-p') {
+    var v = readFields(b.parentNode); if (!v) return;
+    c.items.forEach(function(p){ if (p.id === id) { p.name = v.name; p.cents = v.cents; p.url = v.url; } });
+    editing = null; changed();
+  }
+  else if (a === 'add-p') {
+    var n = readFields(b.parentNode); if (!n) return;
+    n.id = uid(); c.items.push(n);
+    b.parentNode.querySelectorAll('input').forEach(function(i){ i.value = ''; });
+    changed();
+  }
+  else if (a === 'del-p') { undoSnap = snapshot(); c.items = c.items.filter(function(p){ return p.id !== id; }); changed(); toast('Item deleted', true); }
+  else if (a === 'del-c') { undoSnap = snapshot(); buy = buy.filter(function(x){ return x !== c; }); changed(); toast('Category deleted', true); }
+});
+app.addEventListener('keydown', function(e){
+  if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || !e.target.closest('.fields')) return;
+  var btn = e.target.parentNode.querySelector('[data-a^="save"],[data-a="add-p"]'); if (btn) btn.click();
+});
+function addCategory(){
+  var inp = document.getElementById('newcat'), val = inp.value.trim(); if (!val) return;
+  buy.push({id:uid(), title:val, items:[]}); inp.value = ''; changed();
+}
+document.getElementById('addcat').onclick = addCategory;
+document.getElementById('newcat').addEventListener('keydown', function(e){ if (e.key === 'Enter') addCategory(); });
+
+/* ---- menu ---- */
+function setMenu(open){
+  document.getElementById('menu').hidden = !open;
+  document.getElementById('shade').hidden = !open;
+  document.getElementById('burger').setAttribute('aria-expanded', String(open));
+}
+document.getElementById('burger').onclick = function(){ setMenu(true); };
+document.getElementById('shade').onclick = function(){ setMenu(false); };
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape') setMenu(false); });
+
 app.addEventListener('click', function(e){
   var b = e.target.closest('[data-a]'); if (!b) return;
   var a = b.dataset.a, id = b.dataset.id, f;
@@ -299,10 +405,11 @@ function addSection(){
 document.getElementById('addsec').onclick = addSection;
 document.getElementById('newsec').addEventListener('keydown', function(e){ if (e.key === 'Enter') addSection(); });
 
-document.querySelector('.tabs').addEventListener('click', function(e){
+document.getElementById('menu').addEventListener('click', function(e){
   var t = e.target.closest('.tab'); if (!t) return;
   editing = null; view = t.dataset.view;
-  history.replaceState(null, '', view === 'completed' ? '#completed' : location.pathname);
+  history.replaceState(null, '', view === 'active' ? location.pathname : '#' + view);
+  setMenu(false);
   render();
 });
 setStatus('Loading…');
