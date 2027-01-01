@@ -1,6 +1,6 @@
 # Josh’s Grand Todo List
 
-Version 1.2
+Version 1.2.1
 
 A small self-hosted to-do list, buy list and grocery list for personal projects. Headings hold checklists of subtasks, and everything is stored on your own server, so the same list shows up on your phone and your computer. There are no accounts, no database and no external services.
 
@@ -11,7 +11,7 @@ A small self-hosted to-do list, buy list and grocery list for personal projects.
 - **Important** section at the top. Mark a subtask with `!` and it moves there.
 - **Due dates.** A task due within 7 days (or overdue) is marked important automatically.
 - **Completed** page. Ticked tasks move there with the date and time they were finished, and can be unticked to bring them back.
-- **Buy list.** Items are grouped into categories, each with a name, price and optional link that opens in a new tab. Each category shows a subtotal, and the total of all categories is at the top. Items and categories can be added, edited and deleted.
+- **Buy list.** Items are grouped into categories, each with a name, price and optional link that opens in a new tab. Items can be marked as on sale, with an optional end date. Each category shows a subtotal, and the total of all categories is at the top. Items and categories can be added, edited and deleted.
 - **Groceries.** A plain list for quick additions. Ticking an item removes it; it does not go to Completed.
 - Undo after deleting or completing something.
 - Works on phones and desktops, follows light and dark mode, and can be added to a phone home screen as an app.

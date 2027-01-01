@@ -72,6 +72,11 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .fields input.f-name{flex:1 1 140px}
 .fields input.f-price{flex:0 1 110px}
 .fields input.f-url{flex:1 1 100%}
+.saleopt{flex:1 1 100%;display:flex;align-items:center;gap:12px;min-height:44px}
+.saleopt label{display:flex;align-items:center;gap:8px;padding:0;flex:none;cursor:pointer}
+.saleopt input[type=checkbox]{margin:0}
+.saleopt input.f-saledate{flex:1;width:auto}
+.saleopt:not(:has(.f-sale:checked)) .f-saledate{display:none}
 .empty{color:var(--muted);text-align:center;padding:24px 0}
 .foot{color:var(--muted);font-size:.8rem;text-align:center;margin-top:18px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);padding:10px 14px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:5}
@@ -82,7 +87,7 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 <main>
   <header class="top"><button id="burger" aria-label="Open menu" aria-controls="menu" aria-expanded="false">☰</button><h1>Josh’s Grand Todo List</h1></header>
   <div id="shade" hidden></div>
-  <nav id="menu" aria-label="Menu" hidden><button class="tab" data-view="active">To do</button><button class="tab" data-view="completed">Completed <span id="ccount"></span></button><button class="tab" data-view="buy">Buy list</button><button class="tab" data-view="groceries">Groceries</button><div class="ver">Version 1.2</div></nav>
+  <nav id="menu" aria-label="Menu" hidden><button class="tab" data-view="active">To do</button><button class="tab" data-view="completed">Completed <span id="ccount"></span></button><button class="tab" data-view="buy">Buy list</button><button class="tab" data-view="groceries">Groceries</button><div class="ver">Version 1.2.1</div></nav>
   <div class="add newsec" id="newgrocbox" style="display:none"><input type="text" id="newgroc" placeholder="Add a grocery item" aria-label="Add a grocery item" autocomplete="off"><button class="btn" id="addgroc">Add</button></div>
   <div id="app"></div>
   <div class="add newsec" id="newsecbox"><input type="text" id="newsec" placeholder="New heading (e.g. Garden)" aria-label="New heading"><button class="btn" id="addsec">Add heading</button></div>
@@ -292,11 +297,13 @@ function fields(cid, p){
   function input(cls, label, val, mode){
     return '<input type="text" class="'+cls+'" data-d="'+cid+(p ? p.id : '')+cls+'" placeholder="'+label+'" aria-label="'+label+'" inputmode="'+mode+'" value="'+esc(val)+'">';
   }
-  return input('f-name','Item name', p ? p.name : '', 'text') + input('f-price','Price', p ? (p.cents/100).toFixed(2) : '', 'decimal') + input('f-url','Link (optional)', p ? p.url : '', 'url');
+  return input('f-name','Item name', p ? p.name : '', 'text') + input('f-price','Price', p ? (p.cents/100).toFixed(2) : '', 'decimal') + input('f-url','Link (optional)', p ? p.url : '', 'url')
+    + '<div class="saleopt"><label><input type="checkbox" class="f-sale" data-d="'+cid+(p ? p.id : '')+'f-sale"'+(p && p.sale ? ' checked' : '')+'>On sale</label>'
+    + '<input type="date" class="f-saledate" data-d="'+cid+(p ? p.id : '')+'f-saledate" value="'+esc(p && p.saleDate || '')+'" aria-label="Sale ends (optional)" title="Sale ends (optional)"></div>';
 }
 function renderBuy(){
   var box = document.getElementById('app'), drafts = {}, total = 0;
-  box.querySelectorAll('[data-d]').forEach(function(el){ drafts[el.dataset.d] = el.value; });
+  box.querySelectorAll('[data-d]').forEach(function(el){ drafts[el.dataset.d] = el.type === 'checkbox' ? el.checked : el.value; });
   var html = buy.map(function(c){
     total += sum(c.items);
     var head = (editing && editing.k === 'c' && editing.id === c.id)
@@ -308,7 +315,8 @@ function renderBuy(){
       if (editing && editing.k === 'p' && editing.id === p.id)
         return '<li><div class="fields">'+fields(c.id, p)+'<button class="btn" data-a="save-p" data-id="'+p.id+'">Save</button><button class="btn ghost" data-a="cancel">Cancel</button></div></li>';
       var name = p.url ? '<a href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer">'+esc(p.name)+' ↗</a>' : esc(p.name);
-      return '<li><span class="name">'+name+'</span><span class="price">'+money(p.cents)+'</span>'
+      var sale = p.sale ? '<span class="meta"><b class="soon">On sale'+(p.saleDate ? ' until '+esc(p.saleDate.split('-').reverse().join('/')) : '')+'</b></span>' : '';
+      return '<li><span class="name">'+name+sale+'</span><span class="price">'+money(p.cents)+'</span>'
         + '<button class="ico" data-a="ren-p" data-id="'+p.id+'" aria-label="Edit item">✎</button>'
         + '<button class="ico del" data-a="del-p" data-id="'+p.id+'" aria-label="Delete item">✕</button></li>';
     }).join('');
@@ -316,7 +324,7 @@ function renderBuy(){
       + '<div class="fields">'+fields(c.id)+'<button class="btn" data-a="add-p">Add item</button></div></section>';
   }).join('');
   box.innerHTML = '<div class="total"><span>Total price</span><strong>'+money(total)+'</strong></div>' + html;
-  box.querySelectorAll('[data-d]').forEach(function(el){ if (el.dataset.d in drafts) el.value = drafts[el.dataset.d]; });
+  box.querySelectorAll('[data-d]').forEach(function(el){ if (!(el.dataset.d in drafts)) return; if (el.type === 'checkbox') el.checked = drafts[el.dataset.d]; else el.value = drafts[el.dataset.d]; });
 }
 function readFields(wrap){
   var name = wrap.querySelector('.f-name').value.trim();
@@ -325,7 +333,8 @@ function readFields(wrap){
   if (!name) { toast('Give the item a name', false); return null; }
   if (raw && !/^(\d+(\.\d*)?|\.\d+)$/.test(raw)) { toast('Price needs to be a number', false); return null; }
   if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-  return {name:name, cents:Math.round(Number(raw || 0)*100), url:url};
+  var sale = wrap.querySelector('.f-sale').checked;
+  return {name:name, cents:Math.round(Number(raw || 0)*100), url:url, sale:sale, saleDate:sale ? wrap.querySelector('.f-saledate').value : ''};
 }
 var app = document.getElementById('app');
 app.addEventListener('click', function(e){
@@ -339,13 +348,13 @@ app.addEventListener('click', function(e){
   else if (a === 'save-c') { var t = sec.querySelector('.e-cat').value.trim(); editing = null; if (t) c.title = t; changed(); }
   else if (a === 'save-p') {
     var v = readFields(b.parentNode); if (!v) return;
-    c.items.forEach(function(p){ if (p.id === id) { p.name = v.name; p.cents = v.cents; p.url = v.url; } });
+    c.items.forEach(function(p){ if (p.id === id) { p.name = v.name; p.cents = v.cents; p.url = v.url; p.sale = v.sale; p.saleDate = v.saleDate; } });
     editing = null; changed();
   }
   else if (a === 'add-p') {
     var n = readFields(b.parentNode); if (!n) return;
     n.id = uid(); c.items.push(n);
-    b.parentNode.querySelectorAll('input').forEach(function(i){ i.value = ''; });
+    b.parentNode.querySelectorAll('input').forEach(function(i){ if (i.type === 'checkbox') i.checked = false; else i.value = ''; });
     changed();
   }
   else if (a === 'del-p') { undoSnap = snapshot(); c.items = c.items.filter(function(p){ return p.id !== id; }); changed(); toast('Item deleted', true); }
@@ -353,7 +362,7 @@ app.addEventListener('click', function(e){
 });
 app.addEventListener('keydown', function(e){
   if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || !e.target.closest('.fields')) return;
-  var btn = e.target.parentNode.querySelector('[data-a^="save"],[data-a="add-p"]'); if (btn) btn.click();
+  var btn = e.target.closest('.fields').querySelector('[data-a^="save"],[data-a="add-p"]'); if (btn) btn.click();
 });
 function addCategory(){
   var inp = document.getElementById('newcat'), val = inp.value.trim(); if (!val) return;
