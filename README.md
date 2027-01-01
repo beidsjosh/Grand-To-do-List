@@ -1,20 +1,21 @@
 # Josh’s Grand Todo List
 
-Version 1.1
+Version 1.2
 
-A small self-hosted to-do list and buy list for personal projects. Headings hold checklists of subtasks, and everything is stored on your own server, so the same list shows up on your phone and your computer. There are no accounts, no database and no external services.
+A small self-hosted to-do list, buy list and grocery list for personal projects. Headings hold checklists of subtasks, and everything is stored on your own server, so the same list shows up on your phone and your computer. There are no accounts, no database and no external services.
 
 ## Features
 
-- **Menu** (top left) to switch between To do, Completed and Buy list. The page heading changes to match, and the version number is at the bottom of the menu.
+- **Menu** (top left) to switch between To do, Completed, Buy list and Groceries. The page heading changes to match, and the version number is at the bottom of the menu.
 - Headings with a checklist of subtasks. Add, rename, edit and delete anything from the page.
 - **Important** section at the top. Mark a subtask with `!` and it moves there.
 - **Due dates.** A task due within 7 days (or overdue) is marked important automatically.
 - **Completed** page. Ticked tasks move there with the date and time they were finished, and can be unticked to bring them back.
 - **Buy list.** Items are grouped into categories, each with a name, price and optional link that opens in a new tab. Each category shows a subtotal, and the total of all categories is at the top. Items and categories can be added, edited and deleted.
+- **Groceries.** A plain list for quick additions. Ticking an item removes it; it does not go to Completed.
 - Undo after deleting or completing something.
 - Works on phones and desktops, follows light and dark mode, and can be added to a phone home screen as an app.
-- Both lists are stored in one JSON file on the server. Out-of-date tabs are detected, so one device can’t silently overwrite another.
+- All lists are stored in one JSON file on the server. Out-of-date tabs are detected, so one device can’t silently overwrite another.
 
 ## Files
 
@@ -57,7 +58,7 @@ Set these as environment variables.
 
 ## Your data
 
-Everything is in the one file named by `DATA_FILE` (`/srv/todo/data/todo.json` in the example stack). Back that file up and you have backed up both your to-dos and your buy list. In the example stack it sits outside this repository, so your data is never uploaded here.
+Everything is in the one file named by `DATA_FILE` (`/srv/todo/data/todo.json` in the example stack). Back that file up and you have backed up your to-dos, buy list and groceries. In the example stack it sits outside this repository, so your data is never uploaded here.
 
 ## Security
 
@@ -69,4 +70,4 @@ Replace the changed files in `/srv/todo/app` and restart the container. The app 
 
 ## How it works
 
-The server has two endpoints: `GET /api/data` returns the data, and `PUT /api/data` replaces it. The data holds `rev` (the revision number), `sections` (to-do headings and tasks) and `buy` (buy list categories and items, with prices stored in cents). A save without `buy` keeps the existing buy list. Each save carries the revision number the page last saw. If another device has saved since, the server answers `409` and the page reloads the latest data instead of overwriting it. The page also refreshes itself when you return to the tab and once a minute while it is open.
+The server has two endpoints: `GET /api/data` returns the data, and `PUT /api/data` replaces it. The data holds `rev` (the revision number), `sections` (to-do headings and tasks), `buy` (buy list categories and items, with prices stored in cents) and `groceries` (grocery items). A save without `buy` or `groceries` keeps the existing list. Each save carries the revision number the page last saw. If another device has saved since, the server answers `409` and the page reloads the latest data instead of overwriting it. The page also refreshes itself when you return to the tab and once a minute while it is open.

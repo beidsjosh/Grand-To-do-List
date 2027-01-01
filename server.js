@@ -67,7 +67,8 @@ http.createServer((req, res) => {
       const current = readData();
       if (incoming.rev !== current.rev) return send(res, 409, current);   // changed elsewhere
       const buy = Array.isArray(incoming.buy) ? incoming.buy : (current.buy || []);
-      const next = { rev: current.rev + 1, sections: incoming.sections, buy };
+      const groceries = Array.isArray(incoming.groceries) ? incoming.groceries : (current.groceries || []);
+      const next = { rev: current.rev + 1, sections: incoming.sections, buy, groceries };
       writeData(next);
       send(res, 200, { rev: next.rev });
     });

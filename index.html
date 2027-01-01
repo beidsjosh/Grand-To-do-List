@@ -53,6 +53,7 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .btn{height:44px;font:inherit;background:var(--accent);color:var(--accent-text);border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
 .btn.ghost{background:none;color:var(--muted);border:1px solid var(--line)}
 .newsec{margin-top:8px}
+#newgrocbox{margin:0 0 16px}
 .top{display:flex;align-items:center;gap:12px;margin:8px 0 18px}
 .top h1{margin:0}
 #burger{flex:none;width:44px;height:44px;font-size:1.4rem;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;cursor:pointer}
@@ -81,7 +82,8 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 <main>
   <header class="top"><button id="burger" aria-label="Open menu" aria-controls="menu" aria-expanded="false">☰</button><h1>Josh’s Grand Todo List</h1></header>
   <div id="shade" hidden></div>
-  <nav id="menu" aria-label="Menu" hidden><button class="tab" data-view="active">To do</button><button class="tab" data-view="completed">Completed <span id="ccount"></span></button><button class="tab" data-view="buy">Buy list</button><div class="ver">Version 1.1</div></nav>
+  <nav id="menu" aria-label="Menu" hidden><button class="tab" data-view="active">To do</button><button class="tab" data-view="completed">Completed <span id="ccount"></span></button><button class="tab" data-view="buy">Buy list</button><button class="tab" data-view="groceries">Groceries</button><div class="ver">Version 1.2</div></nav>
+  <div class="add newsec" id="newgrocbox" style="display:none"><input type="text" id="newgroc" placeholder="Add a grocery item" aria-label="Add a grocery item" autocomplete="off"><button class="btn" id="addgroc">Add</button></div>
   <div id="app"></div>
   <div class="add newsec" id="newsecbox"><input type="text" id="newsec" placeholder="New heading (e.g. Garden)" aria-label="New heading"><button class="btn" id="addsec">Add heading</button></div>
   <div class="add newsec" id="newcatbox"><input type="text" id="newcat" placeholder="New category (e.g. Tech)" aria-label="New category"><button class="btn" id="addcat">Add category</button></div>
@@ -96,7 +98,7 @@ var DEFAULTS = [
   {title:'Server', items:['Weekly reboots','Weekly update checks','Pi-hole and Uptime Kuma','Reverse Proxy out to web (no more tailscale)','Request platform']},
   {title:'Other To-dos', items:['Fix Apple TV connection']}
 ];
-var buy = [], state = [], rev = 0, view = (location.hash === '#completed' ? 'completed' : location.hash === '#buy' ? 'buy' : 'active'), editing = null, undoSnap = null, toastTimer = null;
+var buy = [], groceries = [], state = [], rev = 0, view = (location.hash === '#completed' ? 'completed' : location.hash === '#buy' ? 'buy' : location.hash === '#groceries' ? 'groceries' : 'active'), editing = null, undoSnap = null, toastTimer = null;
 var saving = false, pending = false, saveTimer = null, loaded = false;
 
 function uid(){ return Math.random().toString(36).slice(2, 10); }
@@ -173,11 +175,13 @@ function updateChrome(){
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function(t){ t.classList.toggle('on', t.dataset.view === view); });
   document.getElementById('newsecbox').style.display = view === 'active' ? '' : 'none';
   document.getElementById('newcatbox').style.display = view === 'buy' ? '' : 'none';
-  document.querySelector('h1').textContent = {active:'Josh’s Grand Todo List', completed:'Josh’s Grand Completed List', buy:'Josh’s Grand Buy List'}[view];
+  document.getElementById('newgrocbox').style.display = view === 'groceries' ? '' : 'none';
+  document.querySelector('h1').textContent = {active:'Josh’s Grand Todo List', completed:'Josh’s Grand Completed List', buy:'Josh’s Grand Buy List', groceries:'Josh’s Grand Grocery List'}[view];
 }
 function render(){
   updateChrome();
   if (view === 'buy') { renderBuy(); return; }
+  if (view === 'groceries') { renderGroceries(); return; }
   if (view === 'completed') { renderCompleted(); return; }
   var important = [];
   state.forEach(function(s){ if (s.deleted) return; s.items.forEach(function(i){ if (isPriority(i)) important.push({i:i, s:s}); }); });
@@ -213,7 +217,7 @@ function findItem(id){
     if (state[a].items[b].id === id) return {sec:state[a], idx:b, item:state[a].items[b]};
   return null;
 }
-function snapshot(){ return JSON.stringify({sections:state, buy:buy}); }
+function snapshot(){ return JSON.stringify({sections:state, buy:buy, groceries:groceries}); }
 function changed(){
   render();
   clearTimeout(saveTimer);
@@ -228,18 +232,18 @@ function toast(msg, undoable){
   toastTimer = setTimeout(function(){ t.style.display = 'none'; undoSnap = null; }, 6000);
 }
 document.getElementById('undo').onclick = function(){
-  if (undoSnap) { var u = JSON.parse(undoSnap); state = u.sections; buy = u.buy; undoSnap = null; changed(); }
+  if (undoSnap) { var u = JSON.parse(undoSnap); state = u.sections; buy = u.buy; groceries = u.groceries; undoSnap = null; changed(); }
   document.getElementById('toast').style.display = 'none';
 };
 
 /* ---- server sync ---- */
 function applyRemote(d){
-  state = d.sections || state; buy = d.buy || []; rev = d.rev || 0; render();
+  state = d.sections || state; buy = d.buy || []; groceries = d.groceries || []; rev = d.rev || 0; render();
 }
 function save(){
   if (saving) { pending = true; return; }
   saving = true;
-  fetch('/api/data', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({rev:rev, sections:state, buy:buy})})
+  fetch('/api/data', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({rev:rev, sections:state, buy:buy, groceries:groceries})})
     .then(function(r){
       if (r.status === 409) {
         pending = false;
@@ -358,6 +362,21 @@ function addCategory(){
 document.getElementById('addcat').onclick = addCategory;
 document.getElementById('newcat').addEventListener('keydown', function(e){ if (e.key === 'Enter') addCategory(); });
 
+/* ---- groceries ---- */
+function renderGroceries(){
+  app.innerHTML = groceries.length
+    ? '<section class="sec"><ul>' + groceries.map(function(g){
+        return '<li><label><input type="checkbox" data-a="got" data-id="'+g.id+'"><div><span class="t">'+esc(g.text)+'</span></div></label></li>';
+      }).join('') + '</ul></section>'
+    : '<div class="empty">Nothing on the grocery list.</div>';
+}
+function addGrocery(){
+  var inp = document.getElementById('newgroc'), val = inp.value.trim(); if (!val) return;
+  groceries.push({id:uid(), text:val}); inp.value = ''; changed(); inp.focus();
+}
+document.getElementById('addgroc').onclick = addGrocery;
+document.getElementById('newgroc').addEventListener('keydown', function(e){ if (e.key === 'Enter') addGrocery(); });
+
 /* ---- menu ---- */
 function setMenu(open){
   document.getElementById('menu').hidden = !open;
@@ -372,6 +391,7 @@ app.addEventListener('click', function(e){
   var b = e.target.closest('[data-a]'); if (!b) return;
   var a = b.dataset.a, id = b.dataset.id, f;
   if (a === 'tog') { f = findItem(id); if (f) { undoSnap = snapshot(); f.item.done = b.checked; f.item.doneAt = b.checked ? new Date().toISOString() : ''; var revived = !b.checked && f.sec.deleted; if (revived) f.sec.deleted = false; changed(); if (b.checked) toast('Moved to Completed', true); else if (revived) toast('Heading “' + f.sec.title + '” restored', true); } }
+  else if (a === 'got') { undoSnap = snapshot(); groceries = groceries.filter(function(g){ return g.id !== id; }); changed(); toast('Item removed', true); }
   else if (a === 'flag') { f = findItem(id); if (f) { f.item.flag = !f.item.flag; changed(); } }
   else if (a === 'ren-i') { editing = {k:'i', id:id}; render(); }
   else if (a === 'ren-s') { editing = {k:'s', id:id}; render(); }
